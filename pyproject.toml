@@ -1,0 +1,41 @@
+[project]
+name = "django-tenant-api-framework"
+version = "0.1.0"
+description = "Multi-tenant Django framework with API change detection and tenant-aware OpenAPI documentation"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "django>=5.0,<5.3",
+    "djangorestframework>=3.15.0",
+    "django-tenants>=3.7.0",
+    "drf-spectacular>=0.28.0",
+    "psycopg2-binary>=2.9.10",
+    "python-decouple>=3.8",
+    "requests>=2.32.0",
+    "timezone-field>=7.1",
+]
+
+[dependency-groups]
+dev = [
+    "pytest>=8.4.1",
+    "pytest-django>=4.11.1",
+    "ruff>=0.11.8",
+    "mypy>=1.11.0",
+    "django-stubs>=5.0.0",
+]
+
+[tool.ruff]
+target-version = "py312"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["F", "E", "I", "N", "UP", "B", "C4", "SIM", "TID", "DJ"]
+ignore = ["E501", "DJ001", "N806"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.pytest.ini_options]
+DJANGO_SETTINGS_MODULE = "core.settings"
+python_files = ["test_*.py", "*_test.py"]
+

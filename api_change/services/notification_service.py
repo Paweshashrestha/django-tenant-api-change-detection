@@ -16,10 +16,10 @@ class APINotificationService:
     @staticmethod
     def format_changes_message(changes: dict[str, Any]) -> str:
         """Format changes into a readable Telegram message."""
-        lines = ["🚀 *API Changes Detected*\n"]
+        lines = ["*API Changes Detected*\n"]
 
         if changes.get("new_endpoints"):
-            lines.append(f"✨ *New Endpoints ({len(changes['new_endpoints'])}):*")
+            lines.append(f"*New Endpoints ({len(changes['new_endpoints'])}):*")
             for endpoint in changes["new_endpoints"][:10]:
                 method = endpoint.get("method", "")
                 path = endpoint.get("path", "")
@@ -33,7 +33,7 @@ class APINotificationService:
 
         if changes.get("modified_endpoints"):
             lines.append(
-                f"🔧 *Modified Endpoints ({len(changes['modified_endpoints'])}):*"
+                f"*Modified Endpoints ({len(changes['modified_endpoints'])}):*"
             )
             for endpoint in changes["modified_endpoints"][:10]:
                 method = endpoint.get("method", "")
@@ -50,7 +50,7 @@ class APINotificationService:
 
         if changes.get("removed_endpoints"):
             lines.append(
-                f"🗑️ *Removed Endpoints ({len(changes['removed_endpoints'])}):*"
+                f"*Removed Endpoints ({len(changes['removed_endpoints'])}):*"
             )
             for endpoint in changes["removed_endpoints"][:10]:
                 method = endpoint.get("method", "")
@@ -61,7 +61,7 @@ class APINotificationService:
             lines.append("")
 
         if changes.get("new_deprecations"):
-            lines.append(f"⚠️ *Newly Deprecated ({len(changes['new_deprecations'])}):*")
+            lines.append(f"*Newly Deprecated ({len(changes['new_deprecations'])}):*")
             for endpoint in changes["new_deprecations"][:10]:
                 method = endpoint.get("method", "")
                 path = endpoint.get("path", "")
@@ -71,7 +71,7 @@ class APINotificationService:
             lines.append("")
 
         lines.append(
-            f"📅 _Detected at: {timezone.now().strftime('%Y-%m-%d %H:%M:%S')}_"
+            f"_Detected at: {timezone.now().strftime('%Y-%m-%d %H:%M:%S')}_"
         )
 
         return "\n".join(lines)

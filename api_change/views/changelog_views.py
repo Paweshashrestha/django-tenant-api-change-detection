@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from django.utils import timezone
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework import status
 from rest_framework.response import Response
@@ -131,7 +132,7 @@ class APIChangelogView(APIView):
             changelog_entries.append(
                 {
                     "version": "v1",
-                    "release_date": "2025-01-01",
+                    "release_date": timezone.now().date().isoformat(),
                     "status": "current",
                     "changes": [
                         {

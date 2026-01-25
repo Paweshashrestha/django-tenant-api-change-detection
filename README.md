@@ -150,7 +150,7 @@ The framework automatically tracks API changes and provides a changelog endpoint
   "changelog": [
     {
       "version": "v1",
-      "release_date": "2025-01-15",
+      "release_date": "2025-01-20",
       "status": "current",
       "changes": [
         {

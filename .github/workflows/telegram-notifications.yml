@@ -1,0 +1,156 @@
+name: Telegram Notifications
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - develop
+  pull_request:
+    types: [opened, closed, synchronize, reopened]
+
+jobs:
+  notify:
+    name: Send Telegram Notification
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Send Push Notification
+        if: github.event_name == 'push'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          COMMIT_MSG=$(echo "${{ github.event.head_commit.message }}" | sed 's/"/\\"/g' | head -c 200)
+          COMMIT_AUTHOR="${{ github.event.head_commit.author.name }}"
+          COMMIT_URL="${{ github.event.head_commit.url }}"
+          REPO_NAME="${{ github.repository }}"
+          BRANCH_NAME="${{ github.ref_name }}"
+          COMMIT_SHA_SHORT=$(echo "${{ github.sha }}" | cut -c1-7)
+          
+          MESSAGE="*New Push to Repository*
+          
+          *Repository:* \`$REPO_NAME\`
+          *Branch:* \`$BRANCH_NAME\`
+          *Author:* $COMMIT_AUTHOR
+          *Commit:* \`$COMMIT_SHA_SHORT\`
+          
+          *Message:*
+          \`\`\`
+          $COMMIT_MSG
+          \`\`\`
+          
+          [View Commit]($COMMIT_URL)
+          [View Changes](https://github.com/$REPO_NAME/compare/${{ github.event.before }}...${{ github.sha }})"
+          
+          curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            -d "chat_id=${TELEGRAM_CHAT_ID}" \
+            -d "text=${MESSAGE}" \
+            -d "parse_mode=Markdown" \
+            -d "disable_web_page_preview=false"
+
+      - name: Send Pull Request Opened Notification
+        if: github.event_name == 'pull_request' && github.event.action == 'opened'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          PR_TITLE=$(echo "${{ github.event.pull_request.title }}" | sed 's/"/\\"/g' | head -c 200)
+          PR_AUTHOR="${{ github.event.pull_request.user.login }}"
+          PR_URL="${{ github.event.pull_request.html_url }}"
+          REPO_NAME="${{ github.repository }}"
+          BASE_BRANCH="${{ github.event.pull_request.base.ref }}"
+          HEAD_BRANCH="${{ github.event.pull_request.head.ref }}"
+          
+          MESSAGE="*New Pull Request Opened*
+          
+          *Repository:* \`$REPO_NAME\`
+          *From:* \`$HEAD_BRANCH\` → \`$BASE_BRANCH\`
+          *Author:* @$PR_AUTHOR
+          
+          *Title:*
+          \`\`\`
+          $PR_TITLE
+          \`\`\`
+          
+          [View Pull Request]($PR_URL)"
+          
+          curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            -d "chat_id=${TELEGRAM_CHAT_ID}" \
+            -d "text=${MESSAGE}" \
+            -d "parse_mode=Markdown" \
+            -d "disable_web_page_preview=false"
+
+      - name: Send Pull Request Closed Notification
+        if: github.event_name == 'pull_request' && github.event.action == 'closed'
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          PR_TITLE=$(echo "${{ github.event.pull_request.title }}" | sed 's/"/\\"/g' | head -c 200)
+          PR_AUTHOR="${{ github.event.pull_request.user.login }}"
+          PR_URL="${{ github.event.pull_request.html_url }}"
+          REPO_NAME="${{ github.repository }}"
+          MERGED="${{ github.event.pull_request.merged }}"
+          
+          if [ "$MERGED" = "true" ]; then
+            STATUS="Merged"
+          else
+            STATUS="Closed"
+          fi
+          
+          MESSAGE="*Pull Request $STATUS*
+          
+          *Repository:* \`$REPO_NAME\`
+          *Author:* @$PR_AUTHOR
+          
+          *Title:*
+          \`\`\`
+          $PR_TITLE
+          \`\`\`
+          
+          [View Pull Request]($PR_URL)"
+          
+          curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            -d "chat_id=${TELEGRAM_CHAT_ID}" \
+            -d "text=${MESSAGE}" \
+            -d "parse_mode=Markdown" \
+            -d "disable_web_page_preview=false"
+
+      - name: Send Pull Request Updated Notification
+        if: github.event_name == 'pull_request' && (github.event.action == 'synchronize' || github.event.action == 'reopened')
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          PR_TITLE=$(echo "${{ github.event.pull_request.title }}" | sed 's/"/\\"/g' | head -c 200)
+          PR_AUTHOR="${{ github.event.pull_request.user.login }}"
+          PR_URL="${{ github.event.pull_request.html_url }}"
+          REPO_NAME="${{ github.repository }}"
+          
+          if [ "${{ github.event.action }}" = "reopened" ]; then
+            ACTION="Reopened"
+          else
+            ACTION="Updated"
+          fi
+          
+          MESSAGE="*Pull Request $ACTION*
+          
+          *Repository:* \`$REPO_NAME\`
+          *Author:* @$PR_AUTHOR
+          
+          *Title:*
+          \`\`\`
+          $PR_TITLE
+          \`\`\`
+          
+          [View Pull Request]($PR_URL)"
+          
+          curl -s -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            -d "chat_id=${TELEGRAM_CHAT_ID}" \
+            -d "text=${MESSAGE}" \
+            -d "parse_mode=Markdown" \
+            -d "disable_web_page_preview=false"
+

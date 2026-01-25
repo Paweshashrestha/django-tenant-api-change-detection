@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import hashlib
 import json
+import logging
 from typing import Any
 
 from api_change.models import APISchemaSnapshot
+
+logger = logging.getLogger(__name__)
 
 
 class APIChangeDetector:
@@ -249,10 +252,10 @@ class APIChangeDetector:
 
             except OperationalError as e:
                 if attempt < max_retries - 1:
-                    print(
-                        f"⚠️ Database connection error (attempt {attempt + 1}/{max_retries}): {str(e)}"
+                    logger.warning(
+                        f"Database connection error (attempt {attempt + 1}/{max_retries}): {str(e)}"
                     )
-                    print(f"⚠️ Retrying in {retry_delay} second(s)...")
+                    logger.info(f"Retrying in {retry_delay} second(s)...")
                     time.sleep(retry_delay)
                     retry_delay *= 2
                     connection.close()

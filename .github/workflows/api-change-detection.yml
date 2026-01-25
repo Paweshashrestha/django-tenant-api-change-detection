@@ -1,0 +1,472 @@
+name: API Change Detection
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - apichange
+    paths:
+      - 'api_change/**/*.py'
+      - 'core/**/*.py'
+      - 'tenant/**/*.py'
+      - '**/urls.py'
+      - '**/views/**/*.py'
+  pull_request:
+    branches:
+      - main
+      - develop
+      - apichange
+    paths:
+      - 'api_change/**/*.py'
+      - 'core/**/*.py'
+      - 'tenant/**/*.py'
+      - '**/urls.py'
+      - '**/views/**/*.py'
+
+jobs:
+  detect-api-changes:
+    runs-on: ubuntu-latest
+    environment: ERP
+    permissions:
+      contents: read
+      actions: read
+    
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_DB: test_db
+          POSTGRES_USER: test_user
+          POSTGRES_PASSWORD: test_password
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+      
+      redis:
+        image: redis:8-alpine
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+        with:
+          version: "latest"
+
+      - name: Install dependencies
+        run: uv sync
+
+      - name: Create .env file
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          PROD_DB_HOST: ${{ secrets.PROD_DB_HOST }}
+          PROD_DB_PORT: ${{ secrets.PROD_DB_PORT }}
+          PROD_DB_NAME: ${{ secrets.PROD_DB_NAME }}
+          PROD_DB_USER: ${{ secrets.PROD_DB_USER }}
+          PROD_DB_PASSWORD: ${{ secrets.PROD_DB_PASSWORD }}
+          ALLOWED_DB_HOSTS: ${{ secrets.ALLOWED_DB_HOSTS }}
+        run: |
+          USE_PROD_DB=false
+          if [ -n "$PROD_DB_HOST" ] && [ -n "$PROD_DB_NAME" ] && [ -n "$PROD_DB_USER" ] && [ -n "$PROD_DB_PASSWORD" ]; then
+            if [ -n "$ALLOWED_DB_HOSTS" ]; then
+              if echo "$ALLOWED_DB_HOSTS" | grep -q "$PROD_DB_HOST"; then
+                USE_PROD_DB=true
+              else
+                echo "ERROR: PROD_DB_HOST '$PROD_DB_HOST' not in ALLOWED_DB_HOSTS whitelist"
+                echo "Security: Rejecting connection to unauthorized database host"
+                exit 1
+              fi
+            else
+              echo "WARNING: ALLOWED_DB_HOSTS not set - allowing connection (not recommended for production)"
+              USE_PROD_DB=true
+            fi
+            
+            if [ "$USE_PROD_DB" = "true" ]; then
+              echo "Production database credentials validated - will write directly to production DB"
+              DB_HOST="$PROD_DB_HOST"
+              DB_PORT="${PROD_DB_PORT:-5432}"
+              DB_NAME="$PROD_DB_NAME"
+              DB_USER="$PROD_DB_USER"
+              DB_PASSWORD="$PROD_DB_PASSWORD"
+            fi
+          else
+            echo "Production database credentials not found - using temporary database"
+            echo "Snapshots will be stored in temporary DB and synced via artifact"
+            DB_HOST="localhost"
+            DB_PORT="5432"
+            DB_NAME="test_db"
+            DB_USER="test_user"
+            DB_PASSWORD="test_password"
+          fi
+          
+          {
+            echo "SECRET_KEY=test-secret-key-for-github-actions-$(date +%s)"
+            echo "DEBUG=True"
+            echo "ALLOWED_HOSTS=*"
+            echo "CSRF_TRUSTED_ORIGINS=http://localhost"
+            echo "DB_NAME=${DB_NAME}"
+            echo "DB_USER=${DB_USER}"
+            echo "DB_PASSWORD=${DB_PASSWORD}"
+            echo "DB_HOST=${DB_HOST}"
+            echo "DB_PORT=${DB_PORT}"
+            echo "CORS_ALLOWED_ORIGINS="
+          } > .env
+          
+          if [ -n "$TELEGRAM_BOT_TOKEN" ]; then
+            echo "TELEGRAM_BOT_TOKEN=$TELEGRAM_BOT_TOKEN" >> .env
+            echo "Added TELEGRAM_BOT_TOKEN to .env"
+          else
+            echo "TELEGRAM_BOT_TOKEN=" >> .env
+            echo "WARNING: TELEGRAM_BOT_TOKEN is empty"
+          fi
+          
+          if [ -n "$TELEGRAM_CHAT_ID" ]; then
+            echo "TELEGRAM_CHAT_ID=$TELEGRAM_CHAT_ID" >> .env
+            echo "Added TELEGRAM_CHAT_ID to .env"
+          else
+            echo "TELEGRAM_CHAT_ID=" >> .env
+            echo "WARNING: TELEGRAM_CHAT_ID is empty"
+          fi
+          
+          echo ""
+          echo "=== Database Configuration ==="
+          if [ "$USE_PROD_DB" = "true" ]; then
+            echo "Using: PRODUCTION database"
+          else
+            echo "Using: TEMPORARY database"
+          fi
+          echo "Host: $DB_HOST"
+          echo "Database: $DB_NAME"
+          echo "User: $DB_USER"
+          echo ""
+
+      - name: Check Telegram configuration
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -z "$TELEGRAM_BOT_TOKEN" ]; then
+            echo "Warning: TELEGRAM_BOT_TOKEN secret is not set"
+          else
+            echo "TELEGRAM_BOT_TOKEN is configured (length: ${#TELEGRAM_BOT_TOKEN})"
+          fi
+          
+          if [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "Warning: TELEGRAM_CHAT_ID secret is not set"
+          else
+            echo "TELEGRAM_CHAT_ID is configured: $TELEGRAM_CHAT_ID"
+          fi
+
+      - name: Run migrations
+        env:
+          DJANGO_SETTINGS_MODULE: core.settings
+        run: |
+          echo "Running migrations..."
+          uv run python manage.py migrate_schemas --shared
+          echo "Migrations completed successfully"
+
+      - name: Download previous snapshot
+        uses: dawidd6/action-download-artifact@v3
+        with:
+          workflow: api-change-detection.yml
+          name: api-schema-snapshot
+          path: .snapshots
+          if_no_artifact_found: ignore
+          check_artifacts: false
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+        continue-on-error: true
+
+      - name: Load previous snapshot (artifact recovery)
+        id: load-snapshot
+        env:
+          DJANGO_SETTINGS_MODULE: core.settings
+          PROD_DB_HOST: ${{ secrets.PROD_DB_HOST }}
+        run: |
+          USE_PROD_DB=$([ -n "$PROD_DB_HOST" ] && echo "true" || echo "false")
+          
+          if [ "$USE_PROD_DB" = "true" ]; then
+            echo "Using production database - skipping artifact recovery"
+            echo "Production DB should already have all historical snapshots"
+            exit 0
+          fi
+          
+          uv run python << 'PYTHONEOF'
+          import json
+          import os
+          import django
+          from django.db import OperationalError
+          os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'core.settings')
+          django.setup()
+          
+          try:
+              from api_change.models import APISchemaSnapshot
+              
+              existing_count = APISchemaSnapshot.objects.count()
+              if existing_count > 0:
+                  print(f'Database already has {existing_count} snapshot(s), skipping artifact load')
+                  exit(0)
+              
+              if os.path.exists('.snapshots/snapshot.json'):
+                  print('Loading previous snapshot from artifact...')
+                  with open('.snapshots/snapshot.json', 'r') as f:
+                      data = json.load(f)
+                  
+                  required_fields = ['version', 'schema_hash', 'schema_data']
+                  if not all(field in data for field in required_fields):
+                      print('Artifact missing required fields, skipping load')
+                      exit(0)
+                  
+                  if APISchemaSnapshot.objects.filter(schema_hash=data['schema_hash']).exists():
+                      print('Snapshot already exists in database (by hash), skipping')
+                      exit(0)
+                  
+                  APISchemaSnapshot.objects.create(
+                      version=data['version'],
+                      schema_hash=data['schema_hash'],
+                      schema_data=data['schema_data'],
+                      detected_changes=data.get('detected_changes', {})
+                  )
+                  print('Previous snapshot loaded from artifact')
+              else:
+                  print('No previous snapshot artifact found - will create initial snapshot')
+          except OperationalError as e:
+              print(f'Database error: {e}')
+              print('Table may not exist yet. Migrations should create it.')
+          except Exception as e:
+              print(f'Error loading snapshot: {e}')
+          PYTHONEOF
+        continue-on-error: true
+
+      - name: Detect API changes
+        id: detect-changes
+        env:
+          DJANGO_SETTINGS_MODULE: core.settings
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          echo "Running API change detection..."
+          echo ""
+          echo "=== Telegram Configuration Check ==="
+          if [ -n "$TELEGRAM_BOT_TOKEN" ]; then
+            echo "TELEGRAM_BOT_TOKEN is set (length: ${#TELEGRAM_BOT_TOKEN})"
+          else
+            echo "TELEGRAM_BOT_TOKEN is NOT set in GitHub Environment 'ERP'"
+            echo "   Go to: Settings → Environments → ERP → Secrets"
+          fi
+          
+          if [ -n "$TELEGRAM_CHAT_ID" ]; then
+            echo "TELEGRAM_CHAT_ID is set: $TELEGRAM_CHAT_ID"
+          else
+            echo "TELEGRAM_CHAT_ID is NOT set in GitHub Environment 'ERP'"
+            echo "   Go to: Settings → Environments → ERP → Secrets"
+          fi
+          echo "==================================="
+          echo ""
+          
+          set +e
+          OUTPUT=$(uv run python manage.py detect_api_changes --notify 2>&1)
+          EXIT_CODE=$?
+          set -e
+          
+          CLEAN_OUTPUT=$(echo "$OUTPUT" | sed 's/\x1b\[[0-9;]*m//g')
+          
+          echo ""
+          echo "=== Detection Output ==="
+          echo "$OUTPUT"
+          echo "======================="
+          echo ""
+          
+          if [ $EXIT_CODE -ne 0 ]; then
+            if echo "$OUTPUT" | grep -qi "Database connection error"; then
+              echo "detection_status=failed" >> $GITHUB_OUTPUT
+              echo "Detection failed: Database connection error"
+              exit 1
+            else
+              echo "detection_status=error" >> $GITHUB_OUTPUT
+              echo "Detection completed with errors (exit code: $EXIT_CODE)"
+            fi
+          else
+            echo "detection_status=success" >> $GITHUB_OUTPUT
+            echo "Detection completed successfully"
+          fi
+          
+          echo "output<<EOF" >> $GITHUB_OUTPUT
+          echo "$OUTPUT" >> $GITHUB_OUTPUT
+          echo "EOF" >> $GITHUB_OUTPUT
+          
+          if echo "$CLEAN_OUTPUT" | grep -qi "Changes detected"; then
+            echo "has_changes=true" >> $GITHUB_OUTPUT
+            echo "Changes detected"
+          elif echo "$CLEAN_OUTPUT" | grep -qi "Initial schema snapshot created"; then
+            echo "has_changes=false" >> $GITHUB_OUTPUT
+            echo "Initial snapshot created (no previous snapshot to compare)"
+          elif echo "$CLEAN_OUTPUT" | grep -qi "No changes detected"; then
+            echo "has_changes=false" >> $GITHUB_OUTPUT
+            echo "No changes detected"
+          else
+            echo "has_changes=unknown" >> $GITHUB_OUTPUT
+            echo "Could not determine if changes were detected"
+          fi
+          
+          if echo "$CLEAN_OUTPUT" | grep -qi "notification sent successfully"; then
+            echo "notification_sent=true" >> $GITHUB_OUTPUT
+            echo "Telegram notification sent successfully"
+          elif echo "$CLEAN_OUTPUT" | grep -qiE "Telegram.*failed|Telegram notification failed|Telegram API error"; then
+            echo "notification_sent=false" >> $GITHUB_OUTPUT
+            echo "Telegram notification failed"
+          elif echo "$CLEAN_OUTPUT" | grep -qiE "bot token not configured|chat ID not configured"; then
+            echo "notification_sent=false" >> $GITHUB_OUTPUT
+            echo "Telegram secrets not configured"
+          elif [ "$(echo "$CLEAN_OUTPUT" | grep -qi "Changes detected" && echo "true" || echo "false")" = "false" ]; then
+            echo "notification_sent=skipped" >> $GITHUB_OUTPUT
+            echo "Notification skipped (no changes to notify)"
+          else
+            echo "notification_sent=unknown" >> $GITHUB_OUTPUT
+            echo "Notification status unclear"
+          fi
+
+      - name: Verify snapshot in database
+        id: verify-snapshot
+        if: steps.detect-changes.outputs.detection_status == 'success'
+        env:
+          DJANGO_SETTINGS_MODULE: core.settings
+        run: |
+          uv run python << 'PYTHONEOF'
+          import os
+          import django
+          os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'core.settings')
+          django.setup()
+          
+          from api_change.models import APISchemaSnapshot
+          latest = APISchemaSnapshot.objects.first()
+          
+          if latest:
+              print(f'Snapshot verified: {latest.version} (hash: {latest.schema_hash[:12]}...)')
+              print(f'  Created at: {latest.created_at}')
+              print(f'  Has changes: {bool(latest.detected_changes)}')
+              exit(0)
+          else:
+              print('No snapshot found in database after detection')
+              exit(1)
+          PYTHONEOF
+
+      - name: Save snapshot as artifact (backup)
+        id: save-artifact
+        if: steps.detect-changes.outputs.detection_status == 'success' && steps.verify-snapshot.outcome == 'success'
+        env:
+          DJANGO_SETTINGS_MODULE: core.settings
+          PROD_DB_HOST: ${{ secrets.PROD_DB_HOST }}
+        run: |
+          mkdir -p .snapshots
+          USE_PROD_DB=$([ -n "$PROD_DB_HOST" ] && echo "true" || echo "false")
+          
+          uv run python << 'PYTHONEOF'
+          import json
+          import os
+          import django
+          os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'core.settings')
+          django.setup()
+          
+          from api_change.models import APISchemaSnapshot
+          latest = APISchemaSnapshot.objects.first()
+          
+          if not latest:
+              print('No snapshot to save - database is empty')
+              exit(1)
+          
+          if not latest.schema_hash or not latest.schema_data:
+              print('Invalid snapshot data - missing required fields')
+              exit(1)
+          
+          snapshot_data = {
+              'version': latest.version,
+              'schema_hash': latest.schema_hash,
+              'schema_data': latest.schema_data,
+              'detected_changes': latest.detected_changes or {}
+          }
+          
+          with open('.snapshots/snapshot.json', 'w') as f:
+              json.dump(snapshot_data, f, indent=2)
+          
+          if not os.path.exists('.snapshots/snapshot.json'):
+              print('Failed to write snapshot file')
+              exit(1)
+          
+          with open('.snapshots/snapshot.json', 'r') as f:
+              saved_data = json.load(f)
+          
+          if saved_data.get('schema_hash') != latest.schema_hash:
+              print('Snapshot file validation failed')
+              exit(1)
+          
+          use_prod_db = os.environ.get('USE_PROD_DB', 'false') == 'true'
+          backup_type = 'backup' if use_prod_db else 'primary'
+          
+          print(f'Snapshot saved to artifact file ({backup_type}) (hash: {latest.schema_hash[:12]}...)')
+          print(f'  Version: {latest.version}')
+          print(f'  Size: {os.path.getsize(".snapshots/snapshot.json")} bytes')
+          if use_prod_db:
+              print('  Artifact is backup - snapshots are stored in production DB')
+          PYTHONEOF
+
+      - name: Upload snapshot artifact
+        if: steps.detect-changes.outputs.detection_status == 'success' && steps.verify-snapshot.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: api-schema-snapshot
+          path: .snapshots/snapshot.json
+          retention-days: 90
+          if-no-files-found: error
+          overwrite: true
+
+      - name: Summary
+        if: always()
+        env:
+          PROD_DB_HOST: ${{ secrets.PROD_DB_HOST }}
+        run: |
+          USE_PROD_DB=$([ -n "$PROD_DB_HOST" ] && echo "true" || echo "false")
+          DETECTION_STATUS="${{ steps.detect-changes.outputs.detection_status }}"
+          HAS_CHANGES="${{ steps.detect-changes.outputs.has_changes }}"
+          NOTIFICATION_STATUS="${{ steps.detect-changes.outputs.notification_sent }}"
+          
+          echo "## API Change Detection Summary" >> $GITHUB_STEP_SUMMARY
+          echo "" >> $GITHUB_STEP_SUMMARY
+          
+          if [ "$USE_PROD_DB" = "true" ]; then
+            echo "**Database:** Production (direct writes)" >> $GITHUB_STEP_SUMMARY
+            echo "**Snapshots:** Stored directly in production database" >> $GITHUB_STEP_SUMMARY
+            echo "**Artifact:** Backup only (90-day retention)" >> $GITHUB_STEP_SUMMARY
+          else
+            echo "**Database:** Temporary (CI job only)" >> $GITHUB_STEP_SUMMARY
+            echo "**Artifact:** Primary storage (90-day retention)" >> $GITHUB_STEP_SUMMARY
+          fi
+          
+          echo "" >> $GITHUB_STEP_SUMMARY
+          echo "**Detection Status:** ${DETECTION_STATUS:-unknown}" >> $GITHUB_STEP_SUMMARY
+          echo "**Changes Detected:** ${HAS_CHANGES:-unknown}" >> $GITHUB_STEP_SUMMARY
+          echo "**Notification Status:** ${NOTIFICATION_STATUS:-unknown}" >> $GITHUB_STEP_SUMMARY
+          
+          if [ "${DETECTION_STATUS}" = "success" ] && [ "${HAS_CHANGES}" = "true" ]; then
+            echo "" >> $GITHUB_STEP_SUMMARY
+            echo "API changes were detected and notification sent" >> $GITHUB_STEP_SUMMARY
+          fi
+

@@ -283,7 +283,7 @@ jobs:
           echo ""
           
           set +e
-          OUTPUT=$(uv run python manage.py detect_api_changes --notify 2>&1)
+          OUTPUT=$(uv run python manage.py check_api --notify 2>&1)
           EXIT_CODE=$?
           set -e
           

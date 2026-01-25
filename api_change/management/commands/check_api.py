@@ -6,7 +6,7 @@ from api_change.services.notification_service import APINotificationService
 
 
 class Command(BaseCommand):
-    help = "Detect API changes and send Telegram notifications"
+    help = "Check API changes and send Telegram notifications"
 
     def add_arguments(self, parser):
         parser.add_argument(

@@ -105,7 +105,7 @@ MEDIA_ROOT = BASE_DIR / "media"
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS", cast=Csv(), default=[])
+CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS", cast=Csv(), default="")
 CORS_ALLOW_CREDENTIALS = env("CORS_ALLOW_CREDENTIALS", cast=bool, default=False)
 
 REST_FRAMEWORK = {

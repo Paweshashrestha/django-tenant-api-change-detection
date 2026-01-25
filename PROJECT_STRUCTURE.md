@@ -73,8 +73,6 @@ from tenant.models import Client, Domain
 client = Client.objects.create(
     schema_name="acme",
     name="Acme Corp",
-    paid_until="2025-12-31",
-    on_trial=False,
     timezone="America/New_York"
 )
 

@@ -6,7 +6,7 @@ from tenant.models import Client, Domain
 
 @admin.register(Client)
 class ClientAdmin(TenantAdminMixin, admin.ModelAdmin):
-    list_display = ("name", "schema_name", "paid_until", "on_trial")
+    list_display = ("name", "schema_name")
 
 
 @admin.register(Domain)

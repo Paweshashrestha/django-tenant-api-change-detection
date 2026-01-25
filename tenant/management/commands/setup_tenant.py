@@ -78,10 +78,10 @@ class Command(BaseCommand):
                 self.style.SUCCESS(f"✓ Tenant '{name}' created successfully")
             )
         except Exception as e:
-            raise CommandError(f"Failed to create tenant: {e}")
+            raise CommandError(f"Failed to create tenant: {e}") from e
 
         try:
-            domain_obj = Domain.objects.create(
+            Domain.objects.create(
                 domain=domain,
                 tenant=client,
                 is_primary=is_primary,
@@ -91,7 +91,7 @@ class Command(BaseCommand):
             )
         except Exception as e:
             client.delete()
-            raise CommandError(f"Failed to create domain: {e}")
+            raise CommandError(f"Failed to create domain: {e}") from e
 
         if not no_migrate:
             self.stdout.write(f"Running migrations for tenant schema '{schema_name}'...")

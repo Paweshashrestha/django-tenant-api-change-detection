@@ -9,7 +9,6 @@ from django_tenants.utils import (
     get_public_schema_name,
     get_subfolder_prefix,
     get_tenant,
-    get_tenant_domain_model,
     get_tenant_model,
 )
 
@@ -65,7 +64,6 @@ class TenantSubfolderMiddleware(TenantMainMiddleware):
         urlconf = None
 
         tenant_model = get_tenant_model()
-        domain_model = get_tenant_domain_model()
         hostname = self.hostname_from_request(request)
         subfolder_prefix_path = f"/{get_subfolder_prefix()}/"
 

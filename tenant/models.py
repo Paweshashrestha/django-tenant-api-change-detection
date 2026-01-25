@@ -2,8 +2,6 @@ from django.db import models
 from django_tenants.models import DomainMixin, TenantMixin
 from timezone_field import TimeZoneField
 
-from core.models import BaseModel
-
 
 class Client(TenantMixin):
     name = models.CharField(max_length=100)

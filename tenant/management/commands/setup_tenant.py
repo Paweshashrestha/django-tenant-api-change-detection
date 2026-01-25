@@ -19,7 +19,7 @@ class Command(BaseCommand):
             "--domain",
             type=str,
             required=True,
-            help="Domain name for the tenant (required)",
+            help="Subdomain for the tenant (e.g., acme.localhost) (required)",
         )
         parser.add_argument(
             "--name",
@@ -114,7 +114,7 @@ class Command(BaseCommand):
                 f"  Name: {name}\n"
                 f"  Domain: {domain}\n"
                 f"  Timezone: {timezone}\n"
-                f"  API URL: /r/{schema_name}/api/v1/\n"
+                f"  API URL: http://{domain}/api/v1/\n"
             )
         )
 

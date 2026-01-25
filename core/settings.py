@@ -35,7 +35,7 @@ INSTALLED_APPS = list(SHARED_APPS) + [
 ]
 
 MIDDLEWARE = [
-    "tenant.middlewares.TenantSubfolderMiddleware",
+    "django_tenants.middleware.TenantMainMiddleware",
     "django.middleware.security.SecurityMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "corsheaders.middleware.CorsMiddleware",
@@ -139,8 +139,8 @@ SPECTACULAR_SETTINGS = {
 DATABASE_ROUTERS = ("django_tenants.routers.TenantSyncRouter",)
 TENANT_MODEL = "tenant.Client"
 TENANT_DOMAIN_MODEL = "tenant.Domain"
-TENANT_SUBFOLDER_PREFIX = "r"
 TENANT_LIMIT_SET_CALLS = True
+PUBLIC_SCHEMA_URLCONF = "core.urls"
 
 TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN", default=None)
 TELEGRAM_CHAT_ID = env("TELEGRAM_CHAT_ID", default=None)

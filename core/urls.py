@@ -23,9 +23,9 @@ def root(request):
                     "schema": "/api/v1/schema/",
                     "changelog": "/api/v1/changelogs/",
                 },
-                "tenant_api": "/r/{tenant_name}/api/v1/",
+                "tenant_api": "{tenant_subdomain}.localhost/api/v1/",
             },
-            "message": "Use tenant-specific URLs: /r/{tenant_name}/api/v1/",
+            "message": "Use tenant-specific subdomains: {tenant_subdomain}.localhost/api/v1/",
         }
     )
 

@@ -16,7 +16,7 @@ from tenant.models import Domain
 def postprocess_schema_tenant_prefix(
     result: dict[str, Any], generator: Any, request: HttpRequest | None, public: bool
 ) -> dict[str, Any]:
-    """Post-processing hook to inject tenant prefix into OpenAPI schema."""
+    """Post-processing hook to inject tenant subdomain into OpenAPI schema."""
     if public or not request:
         return result
 
@@ -28,29 +28,21 @@ def postprocess_schema_tenant_prefix(
     if not tenant_schema:
         return result
 
-    subfolder_prefix = getattr(settings, "TENANT_SUBFOLDER_PREFIX", "r")
-
     try:
         domain = (
             Domain.objects.select_related("tenant")
-            .filter(tenant__schema_name=tenant_schema)
+            .filter(tenant__schema_name=tenant_schema, is_primary=True)
             .first()
         )
         if not domain:
             return result
 
-        tenant_name = (
-            domain.domain.split(".")[0] if "." in domain.domain else domain.domain
-        )
-        tenant_prefix = f"/{subfolder_prefix}/{tenant_name}"
-
-        base_url = request.build_absolute_uri("/").rstrip("/")
-        server_url = f"{base_url}{tenant_prefix}"
+        server_url = f"{request.scheme}://{domain.domain}"
 
         result["servers"] = [
             {
                 "url": server_url,
-                "description": f"Tenant: {tenant_name}",
+                "description": f"Tenant: {tenant.name} ({domain.domain})",
             }
         ]
     except Exception:
@@ -61,7 +53,7 @@ def postprocess_schema_tenant_prefix(
 
 class TenantAwareSpectacularMixin:
     """
-    Injects the tenant prefix (/r/<tenant>) into:
+    Injects the tenant subdomain into:
       - OpenAPI Server URL
       - All schema paths
     """

@@ -95,7 +95,7 @@ Add new API endpoint for users
 
 🔗 [View Pull Request](https://github.com/...)
 ```
-
+![image alt]([image_url](https://github.com/Paweshashrestha/django-tenant-api-change-detection/blob/e9c728cfe1ce07640ec43eec4c675b81f0d70834/Screenshot%20From%202026-01-26%2009-51-29.png))
 ## Customization
 
 You can customize the notification messages by editing the workflow files:

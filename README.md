@@ -134,7 +134,7 @@ Each tenant is accessed via its subdomain (e.g., `demo.localhost`, `test.localho
 ```python
 TENANT_MODEL = "tenant.Client"
 TENANT_DOMAIN_MODEL = "tenant.Domain"
-TENANT_SUBFOLDER_PREFIX = "r"
+# TENANT_SUBFOLDER_PREFIX = "r"  # Only needed for subfolder routing (not currently used)
 ```
 
 ### Telegram Notifications

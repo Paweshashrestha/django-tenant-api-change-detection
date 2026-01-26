@@ -141,6 +141,7 @@ TENANT_MODEL = "tenant.Client"
 TENANT_DOMAIN_MODEL = "tenant.Domain"
 TENANT_LIMIT_SET_CALLS = True
 PUBLIC_SCHEMA_URLCONF = "core.urls"
+# TENANT_SUBFOLDER_PREFIX = "r"  # Only needed if using TenantSubfolderMiddleware (currently using subdomain routing)
 
 TELEGRAM_BOT_TOKEN = env("TELEGRAM_BOT_TOKEN", default=None)
 TELEGRAM_CHAT_ID = env("TELEGRAM_CHAT_ID", default=None)

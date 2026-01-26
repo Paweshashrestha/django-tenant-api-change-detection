@@ -49,24 +49,65 @@ make clean            # Clean cache files
 
 ### Check API Changes
 
+Detect and track API schema changes:
+
 ```bash
+# Check for changes (no notifications)
 python manage.py check_api
-python manage.py check_api --notify  # With Telegram notifications
+
+# Check and send Telegram notifications
+python manage.py check_api --notify
 ```
+
+**What Gets Detected:**
+- New endpoints (GET, POST, PUT, DELETE, PATCH)
+- Modified endpoints (parameter changes, response changes)
+- Removed endpoints
+- Deprecated endpoints
 
 ### API Documentation
 
-- Swagger UI: `http://localhost:8000/r/{tenant}/api/v1/docs/`
-- ReDoc: `http://localhost:8000/r/{tenant}/api/v1/redoc/`
-- Schema: `http://localhost:8000/r/{tenant}/api/v1/schema/`
-- Changelog: `http://localhost:8000/r/{tenant}/api/v1/changelogs/`
+Access interactive API documentation:
+
+- **Swagger UI**: `http://{tenant}.localhost:8000/api/v1/docs/` (e.g., `http://demo.localhost:8000/api/v1/docs/`)
+- **ReDoc**: `http://{tenant}.localhost:8000/api/v1/redoc/`
+- **OpenAPI Schema**: `http://{tenant}.localhost:8000/api/v1/schema/`
+- **Changelog**: `http://{tenant}.localhost:8000/api/v1/changelogs/`
+- **Test Endpoint**: `http://localhost:8000/api/v1/test/` (for testing detection)
+
+**Swagger UI Example (Tenant-Aware):**
+
+The Swagger UI automatically detects the tenant from the domain/subdomain and displays tenant-specific API documentation with correct server URLs. Each tenant gets its own isolated API documentation.
+
+![Swagger UI - Demo Tenant](images/tenant_swagger.png)
+
+### Testing API Change Detection
+
+1. Create initial snapshot:
+   ```bash
+   python manage.py check_api
+   ```
+
+2. Add or modify an API endpoint (e.g., use `/api/v1/test/`)
+
+3. Run detection with notifications:
+   ```bash
+   python manage.py check_api --notify
+   ```
+
+4. Receive Telegram notification with detected changes
 
 ### Tenant Routing
 
+The framework supports subdomain-based tenant routing:
+
 ```
-Public: /api/v1/endpoint/
-Tenant: /r/{tenant_name}/api/v1/endpoint/
+Public: http://localhost:8000/api/v1/endpoint/
+Tenant: http://{tenant}.localhost:8000/api/v1/endpoint/
+Example: http://demo.localhost:8000/api/v1/docs/
 ```
+
+Each tenant is accessed via its subdomain (e.g., `demo.localhost`, `test.localhost`).
 
 ## Configuration
 
@@ -86,24 +127,81 @@ TELEGRAM_BOT_TOKEN=your_bot_token
 TELEGRAM_CHAT_ID=your_chat_id
 ```
 
+**Automatic Notifications:**
+
+The system automatically sends Telegram notifications for:
+- **GitHub Events**: Push notifications, pull request updates
+- **API Changes**: New endpoints, modifications, removals, deprecations
+- **Detailed Info**: Commit details, endpoint changes, detection timestamps
+
+**Notification Examples:**
+
+![Push Notification](images/telegram1.png)
+
+![API Change Detection](images/telegram2.png)
+
 ## API Changelog
 
-The changelog endpoint provides version history and detected changes:
+The changelog endpoint (`/api/v1/changelogs/`) provides comprehensive version history and detected changes:
 
+**Response Structure:**
 ```json
 {
   "changelog": [{
-    "version": "v1",
-    "release_date": "2025-01-15",
+    "version": "v1.2.0",
+    "release_date": "2026-01-26",
     "status": "current",
     "changes": [{
       "type": "feature",
+      "category": "api",
       "description": "New endpoint added",
-      "endpoints": ["POST /api/v1/users/"]
+      "endpoints": ["GET /api/v1/test/", "POST /api/v1/test/"]
+    }, {
+      "type": "change",
+      "category": "api",
+      "description": "Modified endpoint: response schema updated",
+      "endpoints": ["GET /api/v1/users/"]
+    }],
+    "deprecations": [{
+      "endpoint": "GET /api/v1/old-endpoint/",
+      "operationId": "old_endpoint_retrieve"
+    }],
+    "breaking_changes": [{
+      "endpoint": "DELETE /api/v1/removed/",
+      "description": "Endpoint removed"
     }]
-  }]
+  }],
+  "deprecation_policy": {
+    "notice_period_days": 90,
+    "sunset_header": "Sunset",
+    "replacement_header": "Link"
+  }
 }
 ```
+
+## GitHub Actions Integration
+
+The framework includes automated workflows for CI/CD:
+
+### Workflows
+
+1. **Telegram Notifications** (`.github/workflows/telegram-notifications.yml`)
+   - Sends notifications on push/PR events
+   - Triggers on: `main`, `develop`, `apichange` branches
+
+2. **API Change Detection** (`.github/workflows/api-change-detection.yml`)
+   - Automatically detects API changes on code push
+   - Supports production database integration
+   - Uploads schema snapshots as artifacts
+
+3. **CI Pipeline** (`.github/workflows/ci.yml`)
+   - Runs linter on every push
+   - Ensures code quality
+
+**Setup:**
+1. Go to Repository Settings → Environments → Create "ERP" environment
+2. Add secrets: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`
+3. Workflows will automatically run on push/PR events
 
 ## License
 

@@ -4,9 +4,24 @@ Production-ready Django framework with **multi-tenant architecture**, **automati
 
 ## Features
 
-- **Multi-Tenant Architecture**: Subfolder routing (`/r/{tenant_name}/`), schema isolation, tenant-aware middleware
+- **Multi-Tenant Architecture**: Subdomain routing (`{tenant}.localhost`), schema isolation, tenant-aware middleware
 - **API Change Detection**: Automatic schema change tracking, Telegram notifications, changelog endpoint
 - **OpenAPI Documentation**: Tenant-aware Swagger/ReDoc with automatic server URL generation
+
+## Key Configuration
+
+**Required tenant settings in `core/settings.py`:**
+
+```python
+TENANT_MODEL = "tenant.Client"           # Your tenant model
+TENANT_DOMAIN_MODEL = "tenant.Domain"    # Your domain model
+```
+
+**Important:** The framework uses **subdomain-based routing**. Access tenants via:
+- `http://demo.localhost:8000/api/v1/`
+- `http://test.localhost:8000/api/v1/`
+
+Each tenant has an isolated database schema.
 
 ## Requirements
 

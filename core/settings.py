@@ -1,7 +1,7 @@
 import os
 from pathlib import Path
 
-from decouple import Config, Csv, RepositoryEnv
+from decouple import Config, Csv, RepositoryEnv  # type: ignore[import-untyped]
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 env = Config(RepositoryEnv(os.path.join(BASE_DIR, ".env")))

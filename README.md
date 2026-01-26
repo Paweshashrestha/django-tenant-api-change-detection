@@ -51,12 +51,24 @@ make clean            # Clean cache files
 
 Detect and track API schema changes:
 
+**Without Docker (Local):**
 ```bash
 # Check for changes (no notifications)
 python manage.py check_api
+# or: uv run python manage.py check_api
 
 # Check and send Telegram notifications
 python manage.py check_api --notify
+# or: uv run python manage.py check_api --notify
+```
+
+**With Docker:**
+```bash
+# Check for changes (no notifications)
+docker compose exec web uv run python manage.py check_api
+
+# Check and send Telegram notifications
+docker compose exec web uv run python manage.py check_api --notify
 ```
 
 **What Gets Detected:**
@@ -85,14 +97,20 @@ The Swagger UI automatically detects the tenant from the domain/subdomain and di
 
 1. Create initial snapshot:
    ```bash
+   # Local
    python manage.py check_api
+   # or with Docker
+   docker compose exec web uv run python manage.py check_api
    ```
 
 2. Add or modify an API endpoint (e.g., use `/api/v1/test/`)
 
 3. Run detection with notifications:
    ```bash
+   # Local
    python manage.py check_api --notify
+   # or with Docker
+   docker compose exec web uv run python manage.py check_api --notify
    ```
 
 4. Receive Telegram notification with detected changes
@@ -188,21 +206,78 @@ The framework includes automated workflows for CI/CD:
 1. **Telegram Notifications** (`.github/workflows/telegram-notifications.yml`)
    - Sends notifications on push/PR events
    - Triggers on: `main`, `develop`, `apichange` branches
+   - Events: push, pull request opened/closed/updated/reopened
 
 2. **API Change Detection** (`.github/workflows/api-change-detection.yml`)
    - Automatically detects API changes on code push
+   - Detects new, modified, and removed endpoints
+   - Sends Telegram notifications for API changes
    - Supports production database integration
    - Uploads schema snapshots as artifacts
 
 3. **CI Pipeline** (`.github/workflows/ci.yml`)
-   - Runs linter on every push
+   - Runs linter (Ruff) on every push
    - Ensures code quality
 
-**Setup:**
-1. Go to Repository Settings → Environments → Create "ERP" environment
-2. Add secrets: `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`
-3. Workflows will automatically run on push/PR events
+### Setup
 
-## License
+#### 1. Create a Telegram Bot
 
-MIT License
+1. Open Telegram and search for [@BotFather](https://t.me/botfather)
+2. Send `/newbot` command
+3. Follow the instructions to create your bot
+4. Save the **bot token** (looks like: `123456789:ABCdefGHIjklMNOpqrsTUVwxyz`)
+
+#### 2. Get Your Chat ID
+
+1. Start a chat with your bot
+2. Send any message to your bot
+3. Visit: `https://api.telegram.org/bot<YOUR_BOT_TOKEN>/getUpdates`
+4. Look for `"chat":{"id":123456789}` in the response
+5. Save the **chat ID** (the number)
+
+#### 3. Add GitHub Secrets
+
+1. Go to your GitHub repository
+2. Navigate to **Settings** → **Secrets and variables** → **Actions**
+3. Click **New repository secret**
+4. Add these secrets:
+   - `TELEGRAM_BOT_TOKEN`: Your bot token from step 1
+   - `TELEGRAM_CHAT_ID`: Your chat ID from step 2
+
+#### 4. Setup API Change Detection Environment (Optional)
+
+For API change detection workflow:
+
+1. Go to **Settings** → **Environments** → Create new environment named "ERP"
+2. Add the same secrets to the environment:
+   - `TELEGRAM_BOT_TOKEN`
+   - `TELEGRAM_CHAT_ID`
+3. (Optional) Add production database secrets if you want to write directly to production DB:
+   - `PROD_DB_HOST`
+   - `PROD_DB_PORT`
+   - `PROD_DB_NAME`
+   - `PROD_DB_USER`
+   - `PROD_DB_PASSWORD`
+   - `ALLOWED_DB_HOSTS` (whitelist for security)
+
+#### 5. Configure Workflow Branches
+
+Edit `.github/workflows/telegram-notifications.yml` and update the branches in the `on.push.branches` section to match your repository's branch names.
+
+### Troubleshooting
+
+**Notifications not working?**
+
+1. **Check secrets are set**: Go to Settings → Secrets and verify both `TELEGRAM_BOT_TOKEN` and `TELEGRAM_CHAT_ID` are present
+2. **Verify bot token**: Test your bot token by visiting: `https://api.telegram.org/bot<TOKEN>/getMe`
+3. **Check chat ID**: Make sure you've sent at least one message to your bot
+4. **Check workflow logs**: Go to Actions tab and check the workflow run logs for errors
+
+**Test your bot manually:**
+
+```bash
+curl -X POST "https://api.telegram.org/bot<YOUR_BOT_TOKEN>/sendMessage" \
+  -d "chat_id=<YOUR_CHAT_ID>" \
+  -d "text=Test message"
+```

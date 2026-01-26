@@ -7,6 +7,7 @@ from api_change.views.spectacular_views import (
     TenantAwareSpectacularRedocView,
     TenantAwareSpectacularSwaggerView,
 )
+from api_change.views.test_views import TestAPIView
 
 
 def api_v1_root(request):
@@ -22,6 +23,7 @@ def api_v1_root(request):
                     "schema": "/api/v1/schema/",
                 },
                 "changelog": "/api/v1/changelogs/",
+                "test": "/api/v1/test/",
             },
         }
     )
@@ -35,6 +37,7 @@ docs = [
     ),
     path("api/v1/redoc/", TenantAwareSpectacularRedocView.as_view(), name="redoc"),
     path("api/v1/changelogs/", APIChangelogView.as_view(), name="api-changelog"),
+    path("api/v1/test/", TestAPIView.as_view(), name="test-api"),
 ]
 
 api_v1 = docs
